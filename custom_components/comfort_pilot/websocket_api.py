@@ -12,7 +12,7 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, FEEDBACK_KINDS, PILOT_MODES, PROFILES
 from .learning import DAY_TYPES
-from .notifications import available_notify_targets
+from .notifications import available_notify_targets, target_home, tracker_for_target
 from .pilot import ComfortPilot
 
 ENTITY_KEYS = [
@@ -47,6 +47,10 @@ def full_payload(hass: HomeAssistant, pilot: ComfortPilot) -> dict[str, Any]:
         "events": list(pilot.events)[-30:],
         "entities": _entity_ids(hass, pilot),
         "notify_targets": available_notify_targets(hass),
+        "notify_home": {
+            t: {"home": target_home(hass, t), "tracker": tracker_for_target(hass, t)}
+            for t in available_notify_targets(hass)
+        },
     }
 
 

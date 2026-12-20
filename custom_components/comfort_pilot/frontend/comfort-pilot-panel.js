@@ -1072,6 +1072,15 @@ class ComfortPilotPanel extends LitElement {
     </div>`;
   }
 
+  _homeBadge(t) {
+    const info = (this._data.notify_home || {})[t];
+    if (!info || !info.tracker) return html`<span class="badge none">no location: never asked</span>`;
+    if (info.home === null) return html`<span class="badge none">location unknown</span>`;
+    return info.home
+      ? html`<span class="badge home">home</span>`
+      : html`<span class="badge away">away</span>`;
+  }
+
   get _tempSensors() {
     return Object.keys(this.hass.states)
       .filter((id) => id.startsWith("sensor.") && this.hass.states[id].attributes.device_class === "temperature")
@@ -1265,7 +1274,10 @@ class ComfortPilotPanel extends LitElement {
     const targets = this._data.notify_targets || [];
     return html`<ha-card>
       <div class="card-title">Comfort checks</div>
-      <div class="hint">Now and then, ask on your phone how the temperature feels (Too cold / Just right / Too hot).</div>
+      <div class="hint">
+        Now and then, ask on your phone how the temperature feels (Too cold / Just right / Too hot).
+        A phone is only asked while its location says it's home.
+      </div>
       ${this._switchField("Send comfort checks", ["checks", "enabled"])}
       ${s.checks.enabled
         ? html`<div class="checks">
@@ -1281,6 +1293,7 @@ class ComfortPilotPanel extends LitElement {
                       )}
                   />
                   ${t.replace("mobile_app_", "").replace(/_/g, " ")}
+                  ${this._homeBadge(t)}
                 </label>`
               )}
               ${targets.length ? nothing : html`<div class="empty">No mobile app devices found.</div>`}
@@ -2083,6 +2096,18 @@ class ComfortPilotPanel extends LitElement {
       }
       .field-toggle {
         margin: 4px 0;
+      }
+      .badge {
+        font-size: 11px;
+        padding: 1px 8px;
+        border-radius: 10px;
+        text-transform: none;
+        background: color-mix(in srgb, var(--secondary-text-color) 15%, transparent);
+        color: var(--secondary-text-color);
+      }
+      .badge.home {
+        background: color-mix(in srgb, var(--success-color, #43a047) 18%, transparent);
+        color: var(--success-color, #43a047);
       }
       .card-title.row {
         flex-wrap: wrap;

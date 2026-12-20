@@ -96,8 +96,9 @@ that mode.
   for `window_open_minutes` the thermostat is turned off; the previous
   mode comes back `window_close_minutes` after it closes.
 - Comfort checks: up to `checks_per_day` actionable notifications (Too
-  cold / Just right / Too hot) within the allowed hours, only when
-  someone is home and nobody has adjusted anything in the last 2 h.
+  cold / Just right / Too hot) within the allowed hours,
+  sent only to phones whose device tracker says home, and only when nobody
+  has adjusted anything in the last 2 h.
 
 ## Pieces
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3
+
+- Comfort checks only go to phones whose location says they're home (each
+  notify target is matched to its phone's device tracker). A phone that's
+  away gets asked once it comes home, if the check is still due today; a
+  phone with no location is never asked. Settings shows each phone's state.
+- Answering a check clears it only on the phones that were asked.
+
 ## 0.1.2
 
 - Phone layout: tabs move to a bottom bar; tighter cards; full-width target

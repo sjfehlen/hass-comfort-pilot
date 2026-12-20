@@ -315,17 +315,6 @@ class ComfortPilot:
                 return False
         return True
 
-    def anyone_home(self) -> bool:
-        people = self.settings["away"]["people"] or self.hass.states.async_entity_ids(
-            "person"
-        )
-        if not people:
-            return True
-        return any(
-            (s := self.hass.states.get(p)) is not None and s.state == STATE_HOME
-            for p in people
-        )
-
     def _window(self, now: datetime) -> bool:
         window = self.settings["window"]
         if not window["enabled"] or not window["sensors"]:

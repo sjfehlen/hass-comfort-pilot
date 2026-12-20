@@ -332,21 +332,60 @@ async def test_websocket(hass, hass_ws_client, freezer, calls) -> None:
     assert any(e["kind"] == "schedule" for e in msg["result"]["events"])
 
 
-async def test_comfort_check_and_answer(hass, freezer, calls) -> None:
+def add_phone(hass, name: str, location: str) -> str:
+    """A mobile_app phone with a device tracker; returns the tracker entity id."""
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+    entry = MockConfigEntry(domain="mobile_app", data={"device_name": name}, title=name)
+    entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("mobile_app", name)}, name=name
+    )
+    ent = er.async_get(hass).async_get_or_create(
+        "device_tracker", "mobile_app", f"{name}_location", device_id=device.id, config_entry=entry
+    )
+    hass.states.async_set(ent.entity_id, location)
+    return ent.entity_id
+
+
+async def test_comfort_check_only_to_phones_at_home(hass, freezer, calls) -> None:
+    mine = async_mock_service(hass, "notify", "mobile_app_my_phone")
+    theirs = async_mock_service(hass, "notify", "mobile_app_their_phone")
+    my_tracker = add_phone(hass, "My Phone", "not_home")
+    add_phone(hass, "Their Phone", "not_home")
+    await setup(hass, freezer, calls, when=datetime(2026, 12, 21, 8, 0))
+    p = pilot(hass)
+    checks = {
+        **p.settings["checks"],
+        "targets": ["mobile_app_my_phone", "mobile_app_their_phone"],
+        "per_day": 1,
+    }
+    await p.async_update_settings({**p.settings, "checks": checks})
+    await tick(hass, freezer, 60 * 9)  # 17:00: past today's check time, both away
+    assert not mine and not theirs
+
+    hass.states.async_set(my_tracker, "home")
+    await tick(hass, freezer, 2)
+    assert len(mine) == 1 and not theirs
+    actions = [a["action"] for a in mine[0].data["data"]["actions"]]
+    assert actions == ["COMFORT_PILOT_TOO_COLD", "COMFORT_PILOT_JUST_RIGHT", "COMFORT_PILOT_TOO_HOT"]
+    assert "my phone" in p.events[-1]["message"] or any("my phone" in e["message"] for e in p.events)
+
+    hass.bus.async_fire("mobile_app_notification_action", {"action": "COMFORT_PILOT_TOO_HOT"})
+    await hass.async_block_till_done()
+    assert p.state["hold"] is not None
+    assert p.samples[-1]["source"] == "too_hot"
+    assert not theirs  # the clear only goes to phones that were asked
+    await tick(hass, freezer, 60 * 3)
+    assert len([n for n in mine if n.data.get("message") != "clear_notification"]) == 1
+
+
+async def test_comfort_check_skips_phone_without_location(hass, freezer, calls) -> None:
     notes = async_mock_service(hass, "notify", "mobile_app_phone")
     hass.states.async_set("person.a", "home")
     await setup(hass, freezer, calls, when=datetime(2026, 12, 21, 8, 0))
     p = pilot(hass)
     checks = {**p.settings["checks"], "targets": ["mobile_app_phone"], "per_day": 1}
     await p.async_update_settings({**p.settings, "checks": checks})
-    await tick(hass, freezer, 60 * 12)  # through the day
-    assert len(notes) == 1
-    actions = [a["action"] for a in notes[0].data["data"]["actions"]]
-    assert actions == ["COMFORT_PILOT_TOO_COLD", "COMFORT_PILOT_JUST_RIGHT", "COMFORT_PILOT_TOO_HOT"]
-
-    hass.bus.async_fire("mobile_app_notification_action", {"action": "COMFORT_PILOT_TOO_HOT"})
-    await hass.async_block_till_done()
-    assert p.state["hold"] is not None
-    assert p.samples[-1]["source"] == "too_hot"
-    await tick(hass, freezer, 60 * 3)
-    assert len([n for n in notes if n.data.get("message") != "clear_notification"]) == 1
+    await tick(hass, freezer, 60 * 12)
+    assert not notes
