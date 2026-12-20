@@ -1,0 +1,64 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Comfort Pilot",
+        "description": "Pick the thermostat to steer and the room temperature sensors to steer by. Rooms are made from the sensors' areas; you can change everything later in the Comfort Pilot panel.",
+        "data": {
+          "thermostat": "Thermostat",
+          "sensors": "Room temperature sensors"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This thermostat already has a Comfort Pilot.",
+      "single_instance_allowed": "Comfort Pilot is already set up."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "house_temperature": {"name": "House temperature"},
+      "target_temperature": {"name": "Target temperature"},
+      "thermostat_setpoint": {"name": "Thermostat setpoint"},
+      "thermostat_offset": {"name": "Thermostat offset"},
+      "status": {
+        "name": "Status",
+        "state": {
+          "schedule": "Following schedule",
+          "hold": "Holding",
+          "away": "Away",
+          "window_open": "Paused: door/window open",
+          "paused": "Paused",
+          "off": "Off",
+          "no_sensors": "No room sensors"
+        }
+      }
+    },
+    "button": {
+      "too_hot": {"name": "Too hot"},
+      "too_cold": {"name": "Too cold"},
+      "resume_schedule": {"name": "Resume schedule"}
+    },
+    "switch": {
+      "enabled": {"name": "Control thermostat"},
+      "learning": {"name": "Learning"}
+    }
+  },
+  "services": {
+    "feedback": {
+      "name": "Comfort feedback",
+      "description": "Tell Comfort Pilot how it feels. Too hot and too cold adjust the target now (with a hold) and teach the schedule.",
+      "fields": {"kind": {"name": "Feels", "description": "too_hot, too_cold or just_right"}}
+    },
+    "set_hold": {
+      "name": "Hold a temperature",
+      "description": "Hold a room target for a while (also a learning sample).",
+      "fields": {
+        "temperature": {"name": "Temperature", "description": "Room target."},
+        "profile": {"name": "Profile", "description": "heat or cool (default: the running mode)."},
+        "minutes": {"name": "Minutes", "description": "How long (default: the hold length from settings)."}
+      }
+    },
+    "clear_hold": {"name": "Resume schedule", "description": "End the hold and go back to the learned schedule."}
+  }
+}

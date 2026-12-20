@@ -1,0 +1,32 @@
+feedback:
+  fields:
+    kind:
+      required: true
+      selector:
+        select:
+          options:
+            - too_hot
+            - too_cold
+            - just_right
+set_hold:
+  fields:
+    temperature:
+      required: true
+      selector:
+        number:
+          min: 40
+          max: 95
+          step: 0.5
+    profile:
+      selector:
+        select:
+          options:
+            - heat
+            - cool
+    minutes:
+      selector:
+        number:
+          min: 5
+          max: 1440
+          unit_of_measurement: min
+clear_hold:
