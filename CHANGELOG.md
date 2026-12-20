@@ -2,8 +2,7 @@
 
 ## 0.1.4
 
-- README: screenshots of the panel (desktop and phone) and of a watch tile,
-  and step-by-step Marketplace (HACS) custom-repository install.
+- README: screenshots of the panel (desktop and phone) and step-by-step Marketplace (HACS) custom-repository install.
 - Phones show by their Companion app name ("Kenzie phone") in Settings and in
   the activity log.
 
