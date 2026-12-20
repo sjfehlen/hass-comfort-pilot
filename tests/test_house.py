@@ -73,3 +73,22 @@ def test_house_temperature_all_weights_zero_falls_back_to_plain_average():
 def test_house_temperature_none_when_nothing_usable():
     temp, _ = house_temperature(ROOMS, {}, {})
     assert temp is None
+
+
+def test_suggest_weights_from_room_names():
+    from custom_components.comfort_pilot.const import default_settings
+    from custom_components.comfort_pilot.house import suggest_weights
+
+    rooms = [
+        {"id": "living_room", "name": "Living Room", "sensors": []},
+        {"id": "office", "name": "Office", "sensors": []},
+        {"id": "master_bedroom", "name": "Master Bedroom", "sensors": []},
+        {"id": "master_bathroom", "name": "Master Bathroom", "sensors": []},
+    ]
+    periods = default_settings()["periods"]
+    suggest_weights(rooms, periods)
+    w = {p["id"]: p["weights"] for p in periods}
+    assert w["night"] == {"office": 0.5, "master_bedroom": 3.0}
+    assert w["morning"] == {"master_bedroom": 2.0, "master_bathroom": 2.0}
+    assert w["work"] == {"office": 3.0, "master_bedroom": 0.5}
+    assert w["evening"] == {"living_room": 3.0}

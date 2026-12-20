@@ -89,3 +89,28 @@ def house_temperature(
     if total <= 0:
         return sum(d["temperature"] for d in usable) / len(usable), details
     return sum(d["temperature"] * d["weight"] for d in usable) / total, details
+
+
+# Room-name keywords -> weight per default period.
+_SUGGESTED = {
+    "night": [(("bed",), 3.0), (("office", "study"), 0.5)],
+    "morning": [(("bed", "bath"), 2.0)],
+    "work": [(("office", "study"), 3.0), (("bed",), 0.5)],
+    "evening": [(("living", "family", "den", "lounge", "kitchen"), 3.0)],
+}
+
+
+def suggest_weights(rooms: list[dict[str, Any]], periods: list[dict[str, Any]]) -> None:
+    """Fill the default periods' weights from room names (in place)."""
+    for period in periods:
+        rules = _SUGGESTED.get(period["id"])
+        if not rules or period.get("weights"):
+            continue
+        weights = {}
+        for room in rooms:
+            text = f"{room['id']} {room.get('name', '')}".lower()
+            for words, weight in rules:
+                if any(w in text for w in words):
+                    weights[room["id"]] = weight
+                    break
+        period["weights"] = weights

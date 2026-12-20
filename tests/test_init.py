@@ -27,7 +27,7 @@ STAT = "climate.stat"
 CLIMATE = "climate.comfort_pilot"
 STATUS = "sensor.comfort_pilot_status"
 HOUSE = "sensor.comfort_pilot_house_temperature"
-SENSORS = ["sensor.living", "sensor.office", "sensor.bed"]
+SENSORS = ["sensor.alpha", "sensor.beta", "sensor.gamma"]
 
 
 @pytest.fixture(autouse=True)
@@ -282,7 +282,7 @@ async def test_period_weights(hass, freezer, calls) -> None:
     p = pilot(hass)
     periods = p.settings["periods"]
     work = next(x for x in periods if x["id"] == "work")
-    work["weights"] = {"office": 4, "bed": 0}
+    work["weights"] = {"beta": 4, "gamma": 0}
     await p.async_update_settings({**p.settings, "periods": periods})
     assert p.snapshot["house_raw"] == pytest.approx((75 + 65 * 4) / 5)
 

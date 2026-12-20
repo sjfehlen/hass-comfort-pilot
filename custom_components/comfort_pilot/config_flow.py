@@ -55,7 +55,11 @@ class ComfortPilotConfigFlow(ConfigFlow, domain=DOMAIN):
     def _suggested_sensors(self) -> list[str]:
         """Temperature sensors that look like room air sensors."""
         reg = er.async_get(self.hass)
-        skip = ("device_temperature", "battery", "cpu", "drive", "system", "fridge")
+        skip = (
+            "device_temperature", "battery", "cpu", "drive", "system", "fridge",
+            "freezer", "outdoor", "outside", "weather", "toothbrush", "button",
+            "water", "probe", "oven", "chip",
+        )
         out = []
         for state in self.hass.states.async_all(SENSOR_DOMAIN):
             if state.attributes.get("device_class") != SensorDeviceClass.TEMPERATURE:
@@ -64,6 +68,8 @@ class ComfortPilotConfigFlow(ConfigFlow, domain=DOMAIN):
             if entry and entry.entity_category is not None:
                 continue
             if any(word in state.entity_id for word in skip):
+                continue
+            if entry and entry.platform in ("pirateweather", "openweathermap", "met", "accuweather"):
                 continue
             if "air_temperature" in state.entity_id or state.entity_id.endswith("_temperature"):
                 out.append(state.entity_id)

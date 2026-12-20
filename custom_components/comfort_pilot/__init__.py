@@ -11,7 +11,8 @@ from homeassistant.helpers import area_registry as ar, config_validation as cv
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_SENSORS, DOMAIN, FEEDBACK_KINDS, PROFILES
+from .const import CONF_SENSORS, DOMAIN, FEEDBACK_KINDS, PROFILES, default_settings
+from .house import suggest_weights
 from .notifications import ComfortChecks
 from .panel import async_register_panel, async_unregister_panel
 from .pilot import ComfortPilot
@@ -53,7 +54,10 @@ def rooms_from_sensors(hass: HomeAssistant, sensors: list[str]) -> list[dict]:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     pilot = ComfortPilot(hass, entry)
-    initial = {"rooms": rooms_from_sensors(hass, entry.data.get(CONF_SENSORS, []))}
+    rooms = rooms_from_sensors(hass, entry.data.get(CONF_SENSORS, []))
+    periods = default_settings()["periods"]
+    suggest_weights(rooms, periods)
+    initial = {"rooms": rooms, "periods": periods}
     outdoor = next(
         (
             e
