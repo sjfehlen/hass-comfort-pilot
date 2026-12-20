@@ -69,9 +69,8 @@ On a phone the tabs move to the bottom and the schedule becomes a list:
   temperature is the weighted room average. Modes: off, heat, cool and
   heat/cool (auto switching). Changing the target here, or on the real
   thermostat, holds it for a while and teaches the schedule.
-- Tap the Comfort Pilot thermostat on any dashboard and its dialog shows
-  Too cold / Just right / Too hot, the target, modes, and a link to the
-  panel's settings.
+- Tap the Comfort Pilot thermostat on any dashboard: the usual thermostat
+  dialog, plus Too cold / Just right / Too hot and a link to the settings.
 - Sensors: house temperature, target, thermostat setpoint, thermostat offset,
   status. Buttons: too hot, too cold, resume schedule. Switches: control
   thermostat, learning.

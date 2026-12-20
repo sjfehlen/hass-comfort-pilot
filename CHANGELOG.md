@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.9
+
+- The more-info dialog now uses Home Assistant's own thermostat controls
+  (dial, mode, preset), so it looks like any thermostat, with Too cold /
+  Just right / Too hot, a hold line and a settings link below. Styled from
+  the active theme. History and attributes show as usual.
+
 ## 0.1.8
 
 - Simpler more-info view: house temperature, one status line, target +/−,
