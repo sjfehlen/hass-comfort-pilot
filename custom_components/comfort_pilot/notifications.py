@@ -51,6 +51,16 @@ def tracker_for_target(hass: HomeAssistant, target: str) -> str | None:
     return None
 
 
+def target_name(hass: HomeAssistant, target: str) -> str:
+    """The phone's name as the Companion app registered it (e.g. "Kenzie phone")."""
+    slug = target.removeprefix("mobile_app_")
+    for entry in hass.config_entries.async_entries("mobile_app"):
+        name = str(entry.data.get("device_name", ""))
+        if name and slugify(name) == slug:
+            return name
+    return slug.replace("_", " ")
+
+
 def target_home(hass: HomeAssistant, target: str) -> bool | None:
     """True/False when the phone's location is known, None when it isn't."""
     tracker = tracker_for_target(hass, target)
@@ -145,7 +155,7 @@ class ComfortChecks:
                 await self.hass.services.async_call("notify", target_service, data, blocking=True)
             except Exception as err:  # noqa: BLE001
                 _LOGGER.warning("Comfort check to notify.%s failed: %s", target_service, err)
-        names = ", ".join(t.removeprefix("mobile_app_").replace("_", " ") for t in targets)
+        names = ", ".join(target_name(self.hass, t) for t in targets)
         pilot.log("check", f"Comfort check sent to {names}")
 
     async def _action(self, event: Event) -> None:

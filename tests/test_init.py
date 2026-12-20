@@ -369,7 +369,7 @@ async def test_comfort_check_only_to_phones_at_home(hass, freezer, calls) -> Non
     assert len(mine) == 1 and not theirs
     actions = [a["action"] for a in mine[0].data["data"]["actions"]]
     assert actions == ["COMFORT_PILOT_TOO_COLD", "COMFORT_PILOT_JUST_RIGHT", "COMFORT_PILOT_TOO_HOT"]
-    assert "my phone" in p.events[-1]["message"] or any("my phone" in e["message"] for e in p.events)
+    assert any(e["message"] == "Comfort check sent to My Phone" for e in p.events)
 
     hass.bus.async_fire("mobile_app_notification_action", {"action": "COMFORT_PILOT_TOO_HOT"})
     await hass.async_block_till_done()

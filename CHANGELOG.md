@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.4
+
+- README: screenshots of the panel (desktop and phone) and of a watch tile,
+  and step-by-step Marketplace (HACS) custom-repository install.
+- Phones show by their Companion app name ("Kenzie phone") in Settings and in
+  the activity log.
+
 ## 0.1.3
 
 - Comfort checks only go to phones whose location says they're home (each

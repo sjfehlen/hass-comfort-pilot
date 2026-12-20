@@ -1292,7 +1292,7 @@ class ComfortPilotPanel extends LitElement {
                         e.target.checked ? [...s.checks.targets, t] : s.checks.targets.filter((x) => x !== t)
                       )}
                   />
-                  ${t.replace("mobile_app_", "").replace(/_/g, " ")}
+                  ${(this._data.notify_home || {})[t]?.name || t.replace("mobile_app_", "").replace(/_/g, " ")}
                   ${this._homeBadge(t)}
                 </label>`
               )}
@@ -2092,7 +2092,6 @@ class ComfortPilotPanel extends LitElement {
         display: flex;
         align-items: center;
         gap: 8px;
-        text-transform: capitalize;
       }
       .field-toggle {
         margin: 4px 0;
