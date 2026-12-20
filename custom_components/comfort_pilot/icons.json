@@ -1,25 +1,54 @@
 {
   "entity": {
     "sensor": {
-      "house_temperature": {"default": "mdi:home-thermometer-outline"},
-      "target_temperature": {"default": "mdi:thermometer-check"},
-      "thermostat_setpoint": {"default": "mdi:thermostat"},
-      "thermostat_offset": {"default": "mdi:thermometer-minus"},
-      "status": {"default": "mdi:robot-outline"}
+      "house_temperature": {
+        "default": "mdi:home-thermometer-outline"
+      },
+      "target_temperature": {
+        "default": "mdi:thermometer-check"
+      },
+      "thermostat_setpoint": {
+        "default": "mdi:thermostat"
+      },
+      "thermostat_offset": {
+        "default": "mdi:thermometer-minus"
+      },
+      "status": {
+        "default": "mdi:robot-outline"
+      }
     },
     "button": {
-      "too_hot": {"default": "mdi:fire-alert"},
-      "too_cold": {"default": "mdi:snowflake-alert"},
-      "resume_schedule": {"default": "mdi:calendar-sync"}
+      "too_hot": {
+        "default": "mdi:fire-alert"
+      },
+      "too_cold": {
+        "default": "mdi:snowflake-alert"
+      },
+      "resume_schedule": {
+        "default": "mdi:calendar-sync"
+      }
     },
     "switch": {
-      "enabled": {"default": "mdi:autorenew"},
-      "learning": {"default": "mdi:brain"}
+      "enabled": {
+        "default": "mdi:autorenew"
+      },
+      "learning": {
+        "default": "mdi:brain"
+      }
     }
   },
   "services": {
-    "feedback": {"service": "mdi:thermometer-alert"},
-    "set_hold": {"service": "mdi:pause-circle-outline"},
-    "clear_hold": {"service": "mdi:calendar-sync"}
+    "feedback": {
+      "service": "mdi:thermometer-alert"
+    },
+    "set_hold": {
+      "service": "mdi:pause-circle-outline"
+    },
+    "clear_hold": {
+      "service": "mdi:calendar-sync"
+    },
+    "update_settings": {
+      "service": "mdi:cog"
+    }
   }
 }

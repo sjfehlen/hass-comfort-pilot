@@ -8,6 +8,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import area_registry as ar, config_validation as cv
+from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
@@ -16,7 +17,7 @@ from .house import suggest_weights
 from .notifications import ComfortChecks
 from .panel import async_register_panel, async_unregister_panel
 from .pilot import ComfortPilot
-from .settings import slugify_id
+from .settings import deep_merge, slugify_id
 from .websocket_api import async_register as async_register_ws
 
 PLATFORMS = [Platform.BUTTON, Platform.CLIMATE, Platform.SENSOR, Platform.SWITCH]
@@ -121,3 +122,16 @@ def _register_services(hass: HomeAssistant) -> None:
         ),
     )
     hass.services.async_register(DOMAIN, "clear_hold", clear_hold)
+
+    async def update_settings(call: ServiceCall) -> None:
+        """Merge a partial settings dict (same shape as the panel's) and save."""
+        pilot = _pilot(hass)
+        await pilot.async_update_settings(deep_merge(pilot.settings, dict(call.data["settings"])))
+
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        "update_settings",
+        update_settings,
+        vol.Schema({vol.Required("settings"): dict}),
+    )

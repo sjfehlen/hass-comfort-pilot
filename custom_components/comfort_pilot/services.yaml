@@ -30,3 +30,10 @@ set_hold:
           max: 1440
           unit_of_measurement: min
 clear_hold:
+update_settings:
+  fields:
+    settings:
+      required: true
+      example: '{"checks": {"targets": ["mobile_app_my_phone"]}, "away": {"enabled": true}}'
+      selector:
+        object:

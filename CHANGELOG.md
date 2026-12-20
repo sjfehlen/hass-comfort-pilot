@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5
+
+- New admin-only service `comfort_pilot.update_settings`: merge a partial
+  settings dict (same shape as the panel's), e.g.
+  `{"checks": {"targets": ["mobile_app_my_phone"]}}` or
+  `{"away": {"enabled": true}}`, from scripts and automations.
+
 ## 0.1.4
 
 - README: screenshots of the panel (desktop and phone) and step-by-step Marketplace (HACS) custom-repository install.

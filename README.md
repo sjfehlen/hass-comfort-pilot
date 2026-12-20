@@ -74,7 +74,8 @@ On a phone the tabs move to the bottom and the schedule becomes a list:
   thermostat, learning.
 - Services: `comfort_pilot.feedback` (`kind`: `too_hot`, `too_cold`,
   `just_right`), `comfort_pilot.set_hold`, `comfort_pilot.clear_hold`, for
-  buttons, dashboards and automations.
+  buttons, dashboards and automations; `comfort_pilot.update_settings`
+  (admin) changes settings, e.g. `{"away": {"enabled": true}}`.
 - Comfort checks (optional): now and then, an actionable phone notification
   asks how it feels. Only phones whose location says home are asked.
 

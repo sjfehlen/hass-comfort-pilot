@@ -176,6 +176,27 @@ async def test_hand_change_right_after_our_write_still_counts(hass, freezer, cal
     assert p.state["hold"]["heat"] == pytest.approx(66)
 
 
+async def test_update_settings_service_merges(hass, freezer, calls) -> None:
+    await setup(hass, freezer, calls)
+    p = pilot(hass)
+    await hass.services.async_call(
+        DOMAIN,
+        "update_settings",
+        {"settings": {"checks": {"targets": ["mobile_app_phone"]}, "away": {"enabled": True}}},
+        blocking=True,
+    )
+    assert p.settings["checks"]["targets"] == ["mobile_app_phone"]
+    assert p.settings["checks"]["enabled"] is True  # untouched keys kept
+    assert p.settings["away"]["enabled"] is True
+    assert len(p.settings["rooms"]) == 3
+
+    with pytest.raises(Exception):
+        await hass.services.async_call(
+            DOMAIN, "update_settings", {"settings": {"limits": {"min": 90}}}, blocking=True
+        )
+    assert p.settings["limits"]["min"] == 60
+
+
 async def test_feedback_buttons_and_resume(hass, freezer, calls) -> None:
     await setup(hass, freezer, calls)
     p = pilot(hass)

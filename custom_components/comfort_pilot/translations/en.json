@@ -17,10 +17,18 @@
   },
   "entity": {
     "sensor": {
-      "house_temperature": {"name": "House temperature"},
-      "target_temperature": {"name": "Target temperature"},
-      "thermostat_setpoint": {"name": "Thermostat setpoint"},
-      "thermostat_offset": {"name": "Thermostat offset"},
+      "house_temperature": {
+        "name": "House temperature"
+      },
+      "target_temperature": {
+        "name": "Target temperature"
+      },
+      "thermostat_setpoint": {
+        "name": "Thermostat setpoint"
+      },
+      "thermostat_offset": {
+        "name": "Thermostat offset"
+      },
       "status": {
         "name": "Status",
         "state": {
@@ -35,30 +43,67 @@
       }
     },
     "button": {
-      "too_hot": {"name": "Too hot"},
-      "too_cold": {"name": "Too cold"},
-      "resume_schedule": {"name": "Resume schedule"}
+      "too_hot": {
+        "name": "Too hot"
+      },
+      "too_cold": {
+        "name": "Too cold"
+      },
+      "resume_schedule": {
+        "name": "Resume schedule"
+      }
     },
     "switch": {
-      "enabled": {"name": "Control thermostat"},
-      "learning": {"name": "Learning"}
+      "enabled": {
+        "name": "Control thermostat"
+      },
+      "learning": {
+        "name": "Learning"
+      }
     }
   },
   "services": {
     "feedback": {
       "name": "Comfort feedback",
       "description": "Tell Comfort Pilot how it feels. Too hot and too cold adjust the target now (with a hold) and teach the schedule.",
-      "fields": {"kind": {"name": "Feels", "description": "too_hot, too_cold or just_right"}}
+      "fields": {
+        "kind": {
+          "name": "Feels",
+          "description": "too_hot, too_cold or just_right"
+        }
+      }
     },
     "set_hold": {
       "name": "Hold a temperature",
       "description": "Hold a room target for a while (also a learning sample).",
       "fields": {
-        "temperature": {"name": "Temperature", "description": "Room target."},
-        "profile": {"name": "Profile", "description": "heat or cool (default: the running mode)."},
-        "minutes": {"name": "Minutes", "description": "How long (default: the hold length from settings)."}
+        "temperature": {
+          "name": "Temperature",
+          "description": "Room target."
+        },
+        "profile": {
+          "name": "Profile",
+          "description": "heat or cool (default: the running mode)."
+        },
+        "minutes": {
+          "name": "Minutes",
+          "description": "How long (default: the hold length from settings)."
+        }
       }
     },
-    "clear_hold": {"name": "Resume schedule", "description": "End the hold and go back to the learned schedule."}
+    "clear_hold": {
+      "name": "Resume schedule",
+      "description": "End the hold and go back to the learned schedule."
+    },
+    "update_settings": {
+      "name": "Update settings",
+      "description": "Change Comfort Pilot settings (admin only). Give only the parts to change, in the same shape the panel uses; nested sections merge.",
+      "fields": {
+        "settings": {
+          "name": "Settings",
+          "description": "Partial settings, e.g. {\"checks\": {\"targets\": [\"mobile_app_my_phone\"]}}."
+        }
+      }
+    }
   }
 }
