@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.8
+
+- Simpler more-info view: house temperature, one status line, target +/−,
+  Too cold / Just right / Too hot, modes, and a settings link. Three text
+  sizes, no section labels. Rooms and thermostat details stay in the panel.
+- The settings link now closes the dialog before opening the panel.
+
 ## 0.1.7
 
 - The more-info dialog of `climate.comfort_pilot` shows Comfort Pilot's own

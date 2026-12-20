@@ -11,7 +11,7 @@
 
 const D = "comfort_pilot";
 const VIEW_TAG = "comfort-pilot-more-info";
-const VERSION = "0.1.7";
+const VERSION = "0.1.8";
 const PANEL = "/comfort-pilot";
 
 const STATUS = {
@@ -130,11 +130,31 @@ class ComfortPilotMoreInfo extends HTMLElement {
     }, 6000);
   }
 
+  _dialog() {
+    // Walk up through shadow roots to HA's more-info dialog.
+    let node = this;
+    while (node) {
+      if (node.localName === "ha-more-info-dialog") return node;
+      node = node.parentNode || node.host;
+    }
+    return null;
+  }
+
   _openPanel(tab) {
-    // Close the dialog, then navigate inside the HA app.
-    this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: null }, bubbles: true, composed: true }));
-    history.pushState(null, "", tab ? `${PANEL}?tab=${tab}` : PANEL);
-    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+    const url = tab ? `${PANEL}?tab=${tab}` : PANEL;
+    const go = () => {
+      history.pushState(null, "", url);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+    };
+    const dialog = this._dialog();
+    if (dialog?.closeDialog) {
+      // Closing the dialog may step browser history back; navigate after that settles.
+      dialog.closeDialog();
+      setTimeout(go, 400);
+    } else {
+      this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: null }, bubbles: true, composed: true }));
+      go();
+    }
   }
 
   _time(iso) {
@@ -143,42 +163,12 @@ class ComfortPilotMoreInfo extends HTMLElement {
     return new Date(iso).toLocaleTimeString(lang, { hour: "numeric", minute: "2-digit" });
   }
 
-  _targets(s) {
-    if (s.pilot_mode === "off") return "";
-    const rows = s.pilot_mode === "auto"
-      ? [["heat", "Heat to", s.targets.heat], ["cool", "Cool to", s.targets.cool]]
-      : [[s.mode, s.mode === "cool" ? "Cool to" : "Heat to", s.target]];
-    return rows
-      .map(([profile, label, value]) => `
-        <div class="target ${profile}">
-          <div class="label">${label}</div>
-          <div class="stepper">
-            <button class="round" data-nudge="${profile}" data-dir="-1" data-value="${value}" title="Lower" aria-label="Lower ${label}"><ha-icon icon="mdi:minus"></ha-icon></button>
-            <span class="tval">${t(value)}</span>
-            <button class="round" data-nudge="${profile}" data-dir="1" data-value="${value}" title="Raise" aria-label="Raise ${label}"><ha-icon icon="mdi:plus"></ha-icon></button>
-          </div>
-          <div class="tiny">learned ${t(s.learned?.[profile])}</div>
-        </div>`)
-      .join("");
-  }
-
-  _rooms(s) {
-    const rooms = s.rooms || [];
-    if (!rooms.length) return "";
-    const total = rooms.filter((r) => r.temperature !== null).reduce((a, r) => a + r.weight, 0);
-    return rooms
-      .map((r) => {
-        const share = r.temperature !== null && total > 0 ? Math.round((r.weight / total) * 100) : 0;
-        const diff = r.temperature !== null && s.target !== null ? r.temperature - s.target : 0;
-        const cls = diff > 1 ? "warm" : diff < -1 ? "cool" : "";
-        return `<div class="room">
-          <span class="rname">${esc(r.name)}</span>
-          <span class="rtemp ${cls}">${r.temperature === null ? "–" : t(r.temperature)}</span>
-          <span class="rbar"><span style="width:${share}%"></span></span>
-          <span class="rshare">${r.temperature === null ? "no data" : `${share}%`}</span>
-        </div>`;
-      })
-      .join("");
+  _stepper(profile, label, value) {
+    return `<div class="target ${profile}">
+      <button class="round" data-nudge="${profile}" data-dir="-1" data-value="${value}" aria-label="Lower ${label}"><ha-icon icon="mdi:minus"></ha-icon></button>
+      <span class="tval">${label} <b>${t(value, 0)}</b></span>
+      <button class="round" data-nudge="${profile}" data-dir="1" data-value="${value}" aria-label="Raise ${label}"><ha-icon icon="mdi:plus"></ha-icon></button>
+    </div>`;
   }
 
   _render() {
@@ -191,72 +181,55 @@ class ComfortPilotMoreInfo extends HTMLElement {
       return;
     }
     const s = data.snapshot;
-    const st = STATUS[s.status] || [s.status, "mdi:information-outline"];
     const stat = s.thermostat || {};
-    const action = stat.action === "heating" ? "Heating" : stat.action === "cooling" ? "Cooling" : stat.action ? "Idle" : "";
-    const periods = (data.settings?.periods || []).filter((p) => (s.periods || []).includes(p.id)).map((p) => p.name);
-    const statName = this._hass.states[stat.entity_id]?.attributes?.friendly_name || "Thermostat";
     const off = s.pilot_mode === "off" || !s.enabled;
-    const busy = (k) => (this._busy === k ? "busy" : "");
+
+    // One line of state: what it's doing, and why.
+    const doing = stat.action === "heating" ? "Heating" : stat.action === "cooling" ? "Cooling" : off ? "Off" : "Idle";
+    let why = "";
+    if (!s.enabled) why = "not controlling the thermostat";
+    else if (s.hold?.until) why = `held until ${this._time(s.hold.until)}`;
+    else if (s.status !== "schedule" && STATUS[s.status]) why = STATUS[s.status][0].toLowerCase();
+    else if (!off) why = "on schedule";
+
+    let targets = "";
+    if (!off) {
+      targets = s.pilot_mode === "auto"
+        ? this._stepper("heat", "Heat", s.targets.heat) + this._stepper("cool", "Cool", s.targets.cool)
+        : this._stepper(s.mode, s.mode === "cool" ? "Cool to" : "Heat to", s.target);
+    }
 
     this.shadowRoot.innerHTML = `
       ${this._style()}
-      <div class="top">
-        <div>
-          <div class="label">House${periods.length ? ` · ${esc(periods.join(", "))}` : ""}</div>
-          <div class="big">${t(s.house_temperature)}</div>
-          <div class="sub">
-            ${s.outdoor !== null && s.outdoor !== undefined ? `<ha-icon icon="mdi:weather-partly-cloudy"></ha-icon> ${t(s.outdoor, 0)} outside` : ""}
-            ${stat.humidity ? ` · ${esc(stat.humidity)}% humidity` : ""}
-          </div>
-        </div>
-        <div class="targets">${off ? `<div class="label offl">${s.enabled ? "Off" : "Not controlling"}</div>` : this._targets(s)}</div>
+      <div class="hero">
+        <div class="big">${t(s.house_temperature)}</div>
+        <div class="line">${doing}${why ? ` · ${why}` : ""}${
+          s.hold ? ` · <button class="link" data-resume>Resume</button>` : ""}</div>
       </div>
+
+      ${targets ? `<div class="targets">${targets}</div>` : ""}
 
       <div class="feel">
         ${FEEDBACK.map(([k, label, icon, color]) => `
-          <button class="fb ${busy(k)}" data-fb="${k}" style="--c:${color}" ${this._busy ? "disabled" : ""}>
+          <button class="fb ${this._busy === k ? "busy" : ""}" data-fb="${k}" style="--c:${color}" ${this._busy ? "disabled" : ""}>
             <ha-icon icon="${icon}"></ha-icon><span>${label}</span>
           </button>`).join("")}
       </div>
-      <div class="note ${this._note ? "show" : ""}" role="status">${esc(this._note) || "&nbsp;"}</div>
-
-      <div class="status ${esc(s.status)}">
-        <ha-icon icon="${st[1]}"></ha-icon>
-        <span>${st[0]}${s.hold?.until ? ` until ${this._time(s.hold.until)}` : ""}</span>
-        ${s.hold ? `<button class="link" data-resume>Resume schedule</button>` : ""}
-      </div>
+      <div class="note" role="status">${esc(this._note)}</div>
 
       <div class="modes">
-        ${MODES.map(([id, label, icon]) => `
-          <button class="mode ${s.pilot_mode === id ? "on" : ""} ${id}" data-mode="${id}" ${this._busy ? "disabled" : ""}>
-            <ha-icon icon="${icon}"></ha-icon><span>${label}</span>
-          </button>`).join("")}
+        ${MODES.map(([id, label]) => `
+          <button class="mode ${s.pilot_mode === id ? "on" : ""} ${id}" data-mode="${id}" ${this._busy ? "disabled" : ""}>${label}</button>`).join("")}
       </div>
 
-      <div class="stat">
-        <ha-icon icon="mdi:thermostat"></ha-icon>
-        <span>${esc(statName)} ${stat.mode && stat.mode !== "off" ? esc(stat.mode) : "off"}
-          ${stat.setpoint !== null && stat.setpoint !== undefined ? ` at ${t(stat.setpoint, 0)}` : ""}
-          ${stat.temperature !== null && stat.temperature !== undefined ? ` · reads ${t(stat.temperature, 0)}` : ""}</span>
-        ${action ? `<span class="act ${action.toLowerCase()}">${action}</span>` : ""}
-      </div>
-
-      <div class="section">Rooms</div>
-      <div class="rooms">${this._rooms(s) || `<div class="tiny">No rooms yet.</div>`}</div>
-
-      <div class="actions">
-        <button class="wide" data-panel="history"><ha-icon icon="mdi:chart-line"></ha-icon><span>History</span></button>
-        <button class="wide primary" data-panel="settings"><ha-icon icon="mdi:cog"></ha-icon><span>Settings</span></button>
-      </div>
+      <button class="link more" data-panel="settings">Comfort Pilot settings</button>
     `;
 
     const root = this.shadowRoot;
     root.querySelectorAll("[data-fb]").forEach((b) =>
       b.addEventListener("click", () => {
         const kind = b.dataset.fb;
-        const msg = kind === "just_right" ? "Thanks, noted for this time of day." : null;
-        this._ws(kind, { type: `${D}/feedback`, kind }, msg);
+        this._ws(kind, { type: `${D}/feedback`, kind }, kind === "just_right" ? "Thanks, noted." : null);
       })
     );
     root.querySelectorAll("[data-nudge]").forEach((b) =>
@@ -274,73 +247,44 @@ class ComfortPilotMoreInfo extends HTMLElement {
     root.querySelector("[data-resume]")?.addEventListener("click", () =>
       this._ws("resume", { type: `${D}/hold/clear` }, "Back on the schedule.")
     );
-    root.querySelectorAll("[data-panel]").forEach((b) =>
-      b.addEventListener("click", () => this._openPanel(b.dataset.panel))
-    );
+    root.querySelector("[data-panel]")?.addEventListener("click", () => this._openPanel("settings"));
   }
 
   _style() {
+    // Three text sizes only: the house temperature, body, and small grey.
     return `<style>
       :host { display: block; color: var(--primary-text-color); font-family: var(--ha-font-family-body, inherit);
-        --heat: var(--state-climate-heat-color, #ff8100); --cool: var(--state-climate-cool-color, #2b9af9); }
+        font-size: 1rem; --heat: var(--state-climate-heat-color, #ff8100); --cool: var(--state-climate-cool-color, #2b9af9);
+        --line: var(--divider-color, rgba(127,127,127,.3)); }
       .loading { padding: 48px 0; text-align: center; color: var(--secondary-text-color); }
-      .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
-      .label { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--secondary-text-color); }
-      .offl { padding-top: 12px; }
-      .big { font-size: 3.4rem; line-height: 1.05; font-weight: 400; font-variant-numeric: tabular-nums; }
-      .sub { font-size: .9rem; color: var(--secondary-text-color); --mdc-icon-size: 18px; }
-      .targets { display: flex; gap: 14px; }
-      .target { text-align: center; }
-      .stepper { display: flex; align-items: center; gap: 4px; }
-      .tval { font-size: 1.6rem; min-width: 3.2ch; font-variant-numeric: tabular-nums; }
-      .target.heat .tval { color: var(--heat); }
-      .target.cool .tval { color: var(--cool); }
-      .tiny { font-size: .72rem; color: var(--secondary-text-color); }
-      button { font: inherit; color: inherit; cursor: pointer; background: transparent;
-        border: 1px solid var(--divider-color); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+      .hero { text-align: center; padding: 16px 0 8px; }
+      .big { font-size: 4rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+      .line, .note { font-size: .875rem; color: var(--secondary-text-color); }
+      .note { text-align: center; min-height: 1.25em; margin-top: 8px; }
+      button { font: inherit; color: inherit; cursor: pointer; background: none; border: 1px solid var(--line); }
       button:disabled { cursor: default; opacity: .55; }
-      .round { width: 34px; height: 34px; border-radius: 50%; padding: 0; --mdc-icon-size: 20px; }
-      .feel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 18px; }
-      .fb { flex-direction: column; padding: 14px 4px 12px; border-radius: var(--ha-card-border-radius, 12px);
-        --mdc-icon-size: 30px; font-weight: 500; border-color: color-mix(in srgb, var(--c) 45%, var(--divider-color));
-        background: color-mix(in srgb, var(--c) 10%, transparent); }
+      .link { border: none; padding: 0; color: var(--primary-color); font-size: inherit; }
+      .targets { display: flex; justify-content: center; gap: 24px; flex-wrap: wrap; margin: 12px 0 4px; }
+      .target { display: flex; align-items: center; gap: 12px; }
+      .tval { min-width: 5.5em; text-align: center; }
+      .tval b { font-weight: 500; }
+      .target.heat b { color: var(--heat); }
+      .target.cool b { color: var(--cool); }
+      .round { width: 40px; height: 40px; border-radius: 50%; padding: 0; display: inline-flex;
+        align-items: center; justify-content: center; --mdc-icon-size: 20px; }
+      .feel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 20px; }
+      .fb { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 4px;
+        border-radius: var(--ha-card-border-radius, 12px); --mdc-icon-size: 26px; }
       .fb ha-icon { color: var(--c); }
-      .fb:not(:disabled):hover { background: color-mix(in srgb, var(--c) 18%, transparent); }
-      .fb.busy { background: var(--c); color: var(--text-primary-color, #fff); opacity: 1; }
-      .fb.busy ha-icon { color: inherit; }
-      .note { font-size: .82rem; color: var(--secondary-text-color); text-align: center; min-height: 1.3em; margin: 6px 0 2px;
-        opacity: 0; transition: opacity .2s; }
-      .note.show { opacity: 1; }
-      .status { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px;
-        background: color-mix(in srgb, var(--info-color, #039be5) 10%, transparent); font-size: .95rem; }
-      .status.hold { background: color-mix(in srgb, var(--warning-color, #ffa600) 14%, transparent); }
-      .status.window_open, .status.no_sensors { background: color-mix(in srgb, var(--error-color, #db4437) 12%, transparent); }
-      .status span { flex: 1; }
-      .link { border: none; color: var(--primary-color); font-weight: 500; padding: 4px; }
-      .modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 12px; }
-      .mode { border-radius: 20px; padding: 8px 4px; --mdc-icon-size: 18px; font-size: .9rem; }
-      .mode.on { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
-      .mode.on.heat { background: var(--heat); border-color: var(--heat); }
-      .mode.on.cool { background: var(--cool); border-color: var(--cool); }
-      .stat { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: .88rem; color: var(--secondary-text-color);
-        --mdc-icon-size: 18px; flex-wrap: wrap; }
-      .stat > span:first-of-type { flex: 1; min-width: 0; }
-      .act { font-weight: 500; }
-      .act.heating { color: var(--heat); }
-      .act.cooling { color: var(--cool); }
-      .section { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--secondary-text-color); margin: 16px 0 6px; }
-      .rooms { display: grid; gap: 6px; }
-      .room { display: grid; grid-template-columns: minmax(0, 1fr) 3.6em 70px 3em; align-items: center; gap: 8px; font-size: .92rem; }
-      .rname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .rtemp { text-align: right; font-variant-numeric: tabular-nums; }
-      .rtemp.warm { color: var(--heat); }
-      .rtemp.cool { color: var(--cool); }
-      .rbar { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--primary-text-color) 12%, transparent); overflow: hidden; }
-      .rbar span { display: block; height: 100%; background: var(--primary-color); border-radius: 3px; }
-      .rshare { font-size: .75rem; color: var(--secondary-text-color); text-align: right; }
-      .actions { display: flex; gap: 8px; margin-top: 18px; }
-      .wide { flex: 1; padding: 11px 14px; border-radius: var(--ha-button-border-radius, 24px); font-weight: 500; --mdc-icon-size: 20px; }
-      .wide.primary { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
+      .fb.busy { background: color-mix(in srgb, var(--c) 18%, transparent); border-color: var(--c); opacity: 1; }
+      .modes { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line);
+        border-radius: 999px; overflow: hidden; margin-top: 12px; }
+      .mode { border: none; border-left: 1px solid var(--line); padding: 10px 0; }
+      .mode:first-child { border-left: none; }
+      .mode.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+      .mode.on.heat { background: var(--heat); }
+      .mode.on.cool { background: var(--cool); }
+      .more { display: block; margin: 20px auto 4px; font-size: .875rem; }
     </style>`;
   }
 }
