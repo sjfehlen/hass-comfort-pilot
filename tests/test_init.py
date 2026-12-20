@@ -164,6 +164,18 @@ async def test_manual_thermostat_change_learns_and_holds(hass, freezer, calls) -
     assert hass.states.get(STATUS).state == "schedule"
 
 
+async def test_hand_change_right_after_our_write_still_counts(hass, freezer, calls) -> None:
+    await setup(hass, freezer, calls)
+    p = pilot(hass)
+    set_stat(hass, setpoint=75.0)  # our write echoing back
+    await hass.async_block_till_done()
+    assert p.state["hold"] is None
+    freezer.tick(timedelta(seconds=20))
+    set_stat(hass, setpoint=73.0)  # someone turns it down 20 s later
+    await hass.async_block_till_done()
+    assert p.state["hold"]["heat"] == pytest.approx(66)
+
+
 async def test_feedback_buttons_and_resume(hass, freezer, calls) -> None:
     await setup(hass, freezer, calls)
     p = pilot(hass)

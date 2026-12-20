@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2
+
+- Phone layout: tabs move to a bottom bar; tighter cards; full-width target
+  steppers; 4-up mode buttons; room bars on their own line; the schedule
+  becomes a vertical hour list; single-column settings; the chart tooltip
+  stays on screen. Outside temperature starts hidden on the history chart
+  so it doesn't squash the indoor lines.
+- A change made on the thermostat right after Comfort Pilot wrote to it is
+  no longer ignored: only Comfort Pilot's own echo is.
+
 ## 0.1.1
 
 - New setups get room weights suggested from room names (bedroom at night,

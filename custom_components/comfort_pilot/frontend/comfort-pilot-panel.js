@@ -72,6 +72,7 @@ class ComfortPilotPanel extends LitElement {
       _log: { state: true },
       _logFilter: { state: true },
       _width: { state: true },
+      _mobile: { state: true },
     };
   }
 
@@ -80,13 +81,17 @@ class ComfortPilotPanel extends LitElement {
     this._tab = "overview";
     this._profile = null;
     this._range = "24h";
-    this._show = { house: true, target: true, stat: true, setpoint: true, outdoor: true };
+    this._show = { house: true, target: true, stat: true, setpoint: true, outdoor: false };
     this._logFilter = "all";
     this._width = 800;
+    this._mq = window.matchMedia("(max-width: 600px)");
+    this._mobile = this._mq.matches;
+    this._onMq = (e) => (this._mobile = e.matches);
   }
 
   connectedCallback() {
     super.connectedCallback();
+    this._mq.addEventListener("change", this._onMq);
     this._subscribe();
     this._ro = new ResizeObserver((entries) => {
       const w = Math.round(entries[0].contentRect.width);
@@ -96,6 +101,7 @@ class ComfortPilotPanel extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._mq.removeEventListener("change", this._onMq);
     if (this._unsub) {
       this._unsub.then((u) => u()).catch(() => {});
       this._unsub = null;
@@ -193,22 +199,7 @@ class ComfortPilotPanel extends LitElement {
       <div class="toolbar">
         ${this._menu()}
         <div class="title">Comfort Pilot</div>
-        <div class="tabs">
-          ${[
-            ["overview", "Overview", "mdi:home-thermometer"],
-            ["schedule", "Schedule", "mdi:calendar-clock"],
-            ["history", "History", "mdi:chart-line"],
-            ["settings", "Settings", "mdi:cog"],
-          ].map(
-            ([id, label, icon]) => html`<button
-              class="tab ${this._tab === id ? "active" : ""}"
-              @click=${() => this._openTab(id)}
-              title=${label}
-            >
-              <ha-icon .icon=${icon}></ha-icon><span>${label}</span>
-            </button>`
-          )}
-        </div>
+        ${this._mobile ? nothing : this._tabs("tabs")}
       </div>
       <div class="content">
         ${this._error && this._tab !== "settings"
@@ -219,7 +210,27 @@ class ComfortPilotPanel extends LitElement {
         ${this._tab === "history" ? this._historyTab() : nothing}
         ${this._tab === "settings" ? this._settings() : nothing}
       </div>
+      ${this._mobile ? this._tabs("bottom-nav") : nothing}
     `;
+  }
+
+  _tabs(cls) {
+    return html`<nav class=${cls}>
+      ${[
+        ["overview", "Overview", "mdi:home-thermometer"],
+        ["schedule", "Schedule", "mdi:calendar-clock"],
+        ["history", "History", "mdi:chart-line"],
+        ["settings", "Settings", "mdi:cog"],
+      ].map(
+        ([id, label, icon]) => html`<button
+          class="tab ${this._tab === id ? "active" : ""}"
+          @click=${() => this._openTab(id)}
+          title=${label}
+        >
+          <ha-icon .icon=${icon}></ha-icon><span>${label}</span>
+        </button>`
+      )}
+    </nav>`;
   }
 
   _menu() {
@@ -416,7 +427,7 @@ class ComfortPilotPanel extends LitElement {
     if (!events.length) return html`<div class="empty">Nothing yet.</div>`;
     return html`<div class="events">
       ${events.map(
-        (e) => html`<div class="event ${e.kind}">
+        (e) => html`<div class="event ev-${e.kind}">
           <ha-icon .icon=${this._eventIcon(e)}></ha-icon>
           <span class="msg">${e.message}${e.via ? html` <span class="muted">(${e.via})</span>` : nothing}</span>
           <span class="when">${this._dateTime(e.time)}</span>
@@ -477,8 +488,9 @@ class ComfortPilotPanel extends LitElement {
           Room targets by hour. Comfort Pilot moves these when you change the temperature or say
           it's too hot or cold. Tap an hour to set it by hand.
         </div>
-        <div class="heat-wrap">
-          <div class="heatmap">
+        ${this._mobile
+          ? this._heatmapVertical(profiles[p], p, lo, hi, dayType, now)
+          : html`<div class="heat-wrap"><div class="heatmap">
             <div></div>
             ${Array.from({ length: 24 }, (_, h) => html`<div class="hh">${h % 3 === 0 ? this._hourLabel(h) : ""}</div>`)}
             ${["weekday", "weekend"].map(
@@ -496,8 +508,7 @@ class ComfortPilotPanel extends LitElement {
                   </button>`;
                 })}`
             )}
-          </div>
-        </div>
+          </div></div>`}
         ${this._edit
           ? html`<div class="editor">
               <span
@@ -532,6 +543,33 @@ class ComfortPilotPanel extends LitElement {
         ${this._samplesList()}
       </ha-card>
     `;
+  }
+
+  _heatCell(p, day, h, v, lo, hi, dayType, now) {
+    const current = day === dayType && h === now.getHours();
+    const editing = this._edit && this._edit.day === day && this._edit.hour === h;
+    return html`<button
+      class="cell ${current ? "now" : ""} ${editing ? "editing" : ""}"
+      style="background:${this._cellColor(p, v, lo, hi)}"
+      title="${day} ${this._hourLabel(h)}: ${this._t(v)}"
+      @click=${() => (this._edit = { day, hour: h, value: Math.round(v * 2) / 2 })}
+    >
+      ${this._t(v)}
+    </button>`;
+  }
+
+  _heatmapVertical(profile, p, lo, hi, dayType, now) {
+    return html`<div class="heatmap-v">
+      <div></div>
+      <div class="hh">Mon–Fri</div>
+      <div class="hh">Sat–Sun</div>
+      ${Array.from(
+        { length: 24 },
+        (_, h) => html`<div class="dl">${this._hourLabel(h)}</div>
+          ${this._heatCell(p, "weekday", h, profile.weekday[h], lo, hi, dayType, now)}
+          ${this._heatCell(p, "weekend", h, profile.weekend[h], lo, hi, dayType, now)}`
+      )}
+    </div>`;
   }
 
   _hourLabel(h) {
@@ -585,7 +623,7 @@ class ComfortPilotPanel extends LitElement {
       <svg width=${w} height=${h} class="chart">
         ${this._yGrid(lo, hi, y, pad.l, w - pad.r)}
         ${[0, 6, 12, 18, 24].map(
-          (hr) => svg`<text x=${x(hr)} y=${h - 4} class="axis" text-anchor="middle">${this._hourLabel(hr % 24)}</text>`
+          (hr) => svg`<text x=${x(hr)} y=${h - 4} class="axis" text-anchor=${hr === 0 ? "start" : hr === 24 ? "end" : "middle"}>${this._hourLabel(hr % 24)}</text>`
         )}
         <line x1=${nowX} x2=${nowX} y1=${pad.t} y2=${h - pad.b} class="nowline"></line>
         <path d=${line(profile.weekday)} fill="none" stroke=${color} stroke-width="2.5"></path>
@@ -773,8 +811,8 @@ class ComfortPilotPanel extends LitElement {
     const hist = this._history;
     if (!hist) return html`<div class="chart-box"><div class="empty">${this._loadingHistory ? "Loading…" : ""}</div></div>`;
     const w = Math.max(300, this._width - 32);
-    const h = this.narrow ? 240 : 320;
-    const pad = { l: 40, r: 12, t: 12, b: 34 };
+    const h = this._mobile ? 220 : 320;
+    const pad = { l: this._mobile ? 32 : 40, r: 8, t: 12, b: 34 };
     const visible = hist.defs.filter((d) => this._show[d.key] && hist.series[d.key]?.length);
     const vals = visible.flatMap((d) => hist.series[d.key].map((p) => p[1]).filter((v) => v !== null));
     if (!vals.length)
@@ -850,7 +888,12 @@ class ComfortPilotPanel extends LitElement {
   }
 
   _tooltip(hover, visible, hist, w) {
-    const left = hover.x > w / 2 ? hover.x - 190 : hover.x + 12;
+    const tw = 178;
+    const left = this._mobile
+      ? Math.max(0, Math.min(w - tw, hover.x - tw / 2))
+      : hover.x > w / 2
+      ? hover.x - tw - 12
+      : hover.x + 12;
     const when = new Date(hover.t);
     const band = hist.bands.find((b) => b.from <= hover.t && hover.t <= b.to);
     return html`<div class="tooltip" style="left:${left}px">
@@ -1305,8 +1348,43 @@ class ComfortPilotPanel extends LitElement {
         opacity: 1;
         background: rgba(255, 255, 255, 0.16);
       }
-      :host([narrow]) .tab span {
-        display: none;
+      .bottom-nav {
+        position: fixed;
+        left: var(--mdc-drawer-width, 0px);
+        right: 0;
+        bottom: 0;
+        z-index: 3;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        background: var(--card-background-color);
+        border-top: 1px solid var(--divider-color);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      .bottom-nav .tab {
+        flex-direction: column;
+        gap: 2px;
+        padding: 8px 0 6px;
+        border-radius: 0;
+        color: var(--secondary-text-color);
+        opacity: 1;
+        font-size: 12px;
+      }
+      .bottom-nav .tab.active {
+        color: var(--primary-color);
+        background: none;
+      }
+      .heatmap-v {
+        display: grid;
+        grid-template-columns: 56px 1fr 1fr;
+        gap: 3px;
+      }
+      .heatmap-v .hh {
+        text-align: center;
+        font-size: 12px;
+      }
+      .heatmap-v .cell {
+        height: 34px;
+        font-size: 14px;
       }
       .content {
         max-width: 1200px;
@@ -1631,10 +1709,10 @@ class ComfortPilotPanel extends LitElement {
       .event ha-icon {
         color: var(--secondary-text-color);
       }
-      .event.adjust ha-icon {
+      .event.ev-adjust ha-icon {
         color: var(--primary-color);
       }
-      .event.error ha-icon {
+      .event.ev-error ha-icon {
         color: var(--error-color);
       }
       .event .msg {
@@ -2005,6 +2083,186 @@ class ComfortPilotPanel extends LitElement {
       }
       .field-toggle {
         margin: 4px 0;
+      }
+      .card-title.row {
+        flex-wrap: wrap;
+      }
+
+      @media (max-width: 600px) {
+        .toolbar {
+          padding: 0 4px;
+        }
+        .title {
+          font-size: 18px;
+        }
+        .content {
+          padding: 8px 8px calc(72px + env(safe-area-inset-bottom, 0px));
+          gap: 8px;
+        }
+        ha-card {
+          padding: 12px;
+        }
+        .grid {
+          gap: 8px;
+        }
+        .card-title {
+          font-size: 16px;
+          margin-bottom: 8px;
+        }
+        .hero-top {
+          flex-direction: column;
+          gap: 8px;
+        }
+        .big {
+          font-size: 48px;
+        }
+        .hero-top {
+          display: block;
+        }
+        .targets {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+          align-items: start;
+          gap: 8px;
+          margin-top: 8px;
+        }
+        .target {
+          background: color-mix(in srgb, var(--primary-text-color) 4%, transparent);
+          border-radius: var(--cp-radius);
+          padding: 8px 4px;
+        }
+        .stepper {
+          justify-content: center;
+        }
+        .stepper button {
+          width: 40px;
+          height: 40px;
+        }
+        .tval {
+          font-size: 24px;
+          min-width: 60px;
+        }
+        .status {
+          margin: 12px 0 8px;
+          flex-wrap: wrap;
+        }
+        .modes {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+        }
+        .mode {
+          flex-direction: column;
+          gap: 2px;
+          padding: 8px 2px;
+          border-radius: 10px;
+          font-size: 13px;
+          justify-content: center;
+        }
+        .thermo-line {
+          font-size: 13px;
+        }
+        .feel-btn {
+          padding: 12px 4px;
+          font-size: 13px;
+        }
+        .room {
+          grid-template-columns: 1fr auto auto;
+          grid-template-areas: "name temp share" "bar bar bar";
+          row-gap: 4px;
+        }
+        .room-name {
+          grid-area: name;
+        }
+        .room-temp {
+          grid-area: temp;
+        }
+        .share {
+          grid-area: share;
+          min-width: 40px;
+        }
+        .bar {
+          grid-area: bar;
+          height: 6px;
+        }
+        .event {
+          flex-wrap: wrap;
+          font-size: 13px;
+          gap: 4px 8px;
+        }
+        .event .when {
+          width: 100%;
+          padding-left: 26px;
+        }
+        .seg button {
+          padding: 6px 10px;
+          font-size: 13px;
+        }
+        .editor {
+          position: sticky;
+          bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+          background: var(--card-background-color);
+          box-shadow: var(--ha-card-box-shadow, 0 2px 8px rgba(0, 0, 0, 0.2));
+          border: 1px solid var(--divider-color);
+          justify-content: space-between;
+        }
+        .tr {
+          grid-template-columns: 1.1fr 1.5fr 0.7fr;
+          font-size: 13px;
+        }
+        .tr > span:nth-child(4) {
+          display: none;
+        }
+        .fields {
+          grid-template-columns: 1fr;
+          gap: 10px;
+        }
+        .field {
+          display: grid;
+          grid-template-columns: 1fr auto;
+          align-items: center;
+          gap: 2px 8px;
+        }
+        .field small {
+          grid-column: 1 / -1;
+        }
+        .field.wide {
+          display: flex;
+        }
+        .field.wide select {
+          width: 100%;
+        }
+        input[type="number"] {
+          width: 80px;
+        }
+        .weights {
+          grid-template-columns: 1fr;
+        }
+        .period .row.wrap {
+          gap: 8px;
+        }
+        .period input.name {
+          flex: 1 1 calc(100% - 48px);
+        }
+        .row.wrap .field.small {
+          display: flex;
+          flex: 1;
+        }
+        .field.small input {
+          width: 100%;
+          box-sizing: border-box;
+        }
+        select.add {
+          max-width: 100%;
+          width: 100%;
+        }
+        .savebar {
+          top: calc(var(--header-height, 56px) + 4px);
+          padding: 8px 12px;
+        }
+        .legend {
+          gap: 2px 10px;
+          font-size: 12px;
+        }
       }
     `;
   }

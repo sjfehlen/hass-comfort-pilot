@@ -525,7 +525,7 @@ class ComfortPilot:
         try:
             if mode == MODE_OFF:
                 if stat["mode"] != MODE_OFF:
-                    self._mark_write(now, None, MODE_OFF)
+                    self._mark_write(now, None, MODE_OFF, True)
                     await self.hass.services.async_call(
                         CLIMATE_DOMAIN,
                         SERVICE_SET_HVAC_MODE,
@@ -546,7 +546,7 @@ class ComfortPilot:
             data: dict[str, Any] = {ATTR_ENTITY_ID: self.thermostat, ATTR_TEMPERATURE: setpoint}
             if mode_change:
                 data[ATTR_HVAC_MODE] = mode
-            self._mark_write(now, setpoint, mode)
+            self._mark_write(now, setpoint, mode, mode_change)
             await self.hass.services.async_call(
                 CLIMATE_DOMAIN, SERVICE_SET_TEMPERATURE, data, blocking=True, context=context
             )
@@ -556,9 +556,12 @@ class ComfortPilot:
             _LOGGER.warning("Could not update %s: %s", self.thermostat, err)
             self.log("error", f"Could not update the thermostat: {err}")
 
-    def _mark_write(self, now: datetime, setpoint: float | None, mode: str) -> None:
+    def _mark_write(
+        self, now: datetime, setpoint: float | None, mode: str, mode_change: bool = False
+    ) -> None:
         self.state["last_write_at"] = now.isoformat()
         self.state["last_written_mode"] = mode
+        self.state["last_write_changed_mode"] = mode_change
         if setpoint is not None:
             self.state["last_written"] = setpoint
 
@@ -578,12 +581,16 @@ class ComfortPilot:
             return
         now = dt_util.now()
         last_at = _parse(self.state.get("last_write_at"))
-        if last_at and (now - last_at).total_seconds() < WRITE_GRACE_SECONDS:
-            return
+        recent = last_at is not None and (now - last_at).total_seconds() < WRITE_GRACE_SECONDS
+        mode_write = recent and self.state.get("last_write_changed_mode")
 
         if new.state != old.state:
+            if recent and new.state == self.state.get("last_written_mode"):
+                return  # our own mode change arriving
             self._manual_mode(new.state)
             return
+        if mode_write:
+            return  # the thermostat shuffling setpoints after our mode change
 
         new_sp = new.attributes.get(ATTR_TEMPERATURE)
         old_sp = old.attributes.get(ATTR_TEMPERATURE)
