@@ -74,19 +74,13 @@ def choose_mode(
         if house is not None and house > cool_target:
             return MODE_COOL
         return MODE_HEAT
-    if house is None or minutes_in_mode < settings["min_dwell_minutes"]:
+    # Switching needs the outdoor temperature: without it, a sunny room or an
+    # oven could start the AC in winter. Stay put until it's known again.
+    if house is None or outdoor is None or minutes_in_mode < settings["min_dwell_minutes"]:
         return current
-    if (
-        current == MODE_HEAT
-        and house > cool_target + margin
-        and (outdoor is None or outdoor > heat_target)
-    ):
+    if current == MODE_HEAT and house > cool_target + margin and outdoor > heat_target:
         return MODE_COOL
-    if (
-        current == MODE_COOL
-        and house < heat_target - margin
-        and (outdoor is None or outdoor < cool_target)
-    ):
+    if current == MODE_COOL and house < heat_target - margin and outdoor < cool_target:
         return MODE_HEAT
     return current
 

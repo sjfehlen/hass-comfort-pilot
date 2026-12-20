@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6
+
+- Auto never switches between heating and cooling while the outdoor
+  temperature is unknown (before, a missing outdoor reading skipped that
+  check). Heat mode never cools: "too hot" lowers the heat target, which
+  turns the furnace off. Both now covered by tests.
+
 ## 0.1.5
 
 - New admin-only service `comfort_pilot.update_settings`: merge a partial

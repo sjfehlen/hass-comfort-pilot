@@ -110,3 +110,12 @@ def test_feedback_desired():
     assert feedback_desired("too_cold", target=70, house=72, step=1) == 73
     assert feedback_desired("just_right", target=70, house=68.5, step=1) == 68.5
     assert feedback_desired("too_cold", target=70, house=None, step=1) == 71
+
+
+def test_choose_mode_auto_never_switches_without_outdoor():
+    assert choose_mode("auto", "heat", 85, None, 68, 75, 999, S) == "heat"
+    assert choose_mode("auto", "cool", 55, None, 68, 75, 999, S) == "cool"
+
+
+def test_choose_mode_heat_never_cools():
+    assert choose_mode("heat", "heat", 90, 100, 68, 75, 999, S) == "heat"

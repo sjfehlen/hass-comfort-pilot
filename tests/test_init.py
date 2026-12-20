@@ -239,6 +239,25 @@ async def test_climate_set_temperature_and_modes(hass, freezer, calls) -> None:
     assert hass.states.get(STATUS).state == "off"
 
 
+async def test_too_hot_in_heat_mode_turns_heat_down_never_cools(hass, freezer, calls) -> None:
+    await setup(hass, freezer, calls)
+    p = pilot(hass)
+    await p.async_set_mode("heat")
+    set_temps(hass, 76, 76, 76)  # warm house, thermostat reads 75
+    set_stat(hass, setpoint=75.0)
+    await tick(hass, freezer, 6)
+    for _ in range(3):
+        await hass.services.async_call(
+            "button", "press", {"entity_id": "button.comfort_pilot_too_hot"}, blocking=True
+        )
+        await tick(hass, freezer, 1)
+    assert p.snapshot["mode"] == "heat"
+    assert all(c.data.get("hvac_mode", "heat") == "heat" for c in calls["set_temperature"])
+    assert all(c.data["hvac_mode"] != "cool" for c in calls["set_hvac_mode"])
+    last = calls["set_temperature"][-1].data["temperature"]
+    assert last < 75  # setpoint below the thermostat's reading: the furnace stays off
+
+
 async def test_thermostat_turned_off_by_hand(hass, freezer, calls) -> None:
     await setup(hass, freezer, calls)
     await tick(hass, freezer, 2)

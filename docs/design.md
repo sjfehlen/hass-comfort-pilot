@@ -52,7 +52,8 @@ user actions and mode changes are written immediately.
 ### 4. Heat / cool switching (auto)
 
 Switch to cool when the house is above `cool_target + switch_margin`,
-the outdoor temperature (if known) is above the heat target, and the
+the outdoor temperature is above the heat target (no switching at all while
+it's unknown), and the
 current mode has run for `min_dwell_minutes`. Switch to heat the same
 way in reverse. The first choice is made from the outdoor temperature,
 or the indoor one if no outdoor sensor is set.
