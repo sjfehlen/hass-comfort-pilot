@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.7
+
+- The more-info dialog of `climate.comfort_pilot` shows Comfort Pilot's own
+  view: house temperature, Too cold / Just right / Too hot, targets with +/−,
+  status with Resume schedule, modes, what the thermostat is doing, rooms,
+  and History / Settings buttons that open the panel on that tab.
+- The panel opens on the tab given in the URL (`/comfort-pilot?tab=settings`).
+
 ## 0.1.6
 
 - Auto never switches between heating and cooling while the outdoor

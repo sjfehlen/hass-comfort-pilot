@@ -46,6 +46,7 @@ class ComfortPilotClimate(ComfortPilotEntity, ClimateEntity):
         | ClimateEntityFeature.TURN_OFF
     )
     _attr_icon = "mdi:home-thermometer"
+    _unrecorded_attributes = frozenset({"custom_ui_more_info"})
 
     def __init__(self, pilot) -> None:
         super().__init__(pilot, "climate")
@@ -113,6 +114,8 @@ class ComfortPilotClimate(ComfortPilotEntity, ClimateEntity):
             "running_mode": snap.get("mode"),
             "thermostat_setpoint": snap.get("setpoint"),
             "hold_until": (snap.get("hold") or {}).get("until"),
+            # Makes the more-info dialog show Comfort Pilot's view (frontend/).
+            "custom_ui_more_info": "comfort-pilot-more-info",
         }
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:

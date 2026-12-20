@@ -29,6 +29,9 @@ async def async_register_panel(hass: HomeAssistant) -> None:
             ]
         )
         hass.data[_STATIC_KEY] = True
+        # The climate entity's more-info view, loaded on every dashboard.
+        with contextlib.suppress(KeyError):
+            frontend.add_extra_js_url(hass, f"{STATIC_URL}/comfort-pilot-more-info.js?v={version}")
     await panel_custom.async_register_panel(
         hass=hass,
         frontend_url_path="comfort-pilot",

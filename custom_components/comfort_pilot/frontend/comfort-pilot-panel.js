@@ -78,7 +78,8 @@ class ComfortPilotPanel extends LitElement {
 
   constructor() {
     super();
-    this._tab = "overview";
+    const tab = new URLSearchParams(location.search).get("tab");
+    this._tab = ["overview", "schedule", "history", "settings"].includes(tab) ? tab : "overview";
     this._profile = null;
     this._range = "24h";
     this._show = { house: true, target: true, stat: true, setpoint: true, outdoor: false };
@@ -140,7 +141,9 @@ class ComfortPilotPanel extends LitElement {
   }
 
   _onData(data) {
+    const first = !this._data;
     this._data = data;
+    if (first && this._tab !== "overview") this._openTab(this._tab);
     if (!this._dirty) this._draft = clone(data.settings);
     if (!this._profile) {
       const m = data.snapshot.mode;

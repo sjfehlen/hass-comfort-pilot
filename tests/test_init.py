@@ -429,3 +429,9 @@ async def test_comfort_check_skips_phone_without_location(hass, freezer, calls) 
     await p.async_update_settings({**p.settings, "checks": checks})
     await tick(hass, freezer, 60 * 12)
     assert not notes
+
+
+async def test_climate_uses_comfort_pilot_more_info(hass, freezer, calls) -> None:
+    await setup(hass, freezer, calls)
+    state = hass.states.get("climate.comfort_pilot")
+    assert state.attributes["custom_ui_more_info"] == "comfort-pilot-more-info"
