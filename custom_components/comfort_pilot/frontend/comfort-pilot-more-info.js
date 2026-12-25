@@ -12,7 +12,7 @@
 
 const D = "comfort_pilot";
 const VIEW_TAG = "comfort-pilot-more-info";
-const VERSION = "0.1.9";
+const VERSION = "0.1.10";
 const PANEL = "/comfort-pilot";
 
 const FEEDBACK = [

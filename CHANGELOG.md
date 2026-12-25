@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.10
+
+- Back (browser or app gesture) stays inside the panel: tabs and the
+  schedule's hour editor are history steps, and a back arrow shows in the
+  header on every view but Overview.
+- After 5 minutes without use the panel returns to Overview. Within that
+  time it reopens where you left it. Unsaved settings are never dropped, and
+  now survive leaving the panel and coming back.
+- Bottom navigation up to 700 px wide (was 600).
+- The more-info dialog's settings link now switches tab when the panel is
+  already open.
+- Larger touch targets, the week's 24 hours fit at tablet width, charts use
+  the full card width, and the outdoor sensor label lines up on phones.
+
 ## 0.1.9
 
 - The more-info dialog now uses Home Assistant's own thermostat controls

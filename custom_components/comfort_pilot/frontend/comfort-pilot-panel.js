@@ -47,6 +47,25 @@ const RANGES = [
   ["30d", "30 days", 720, "statistics"],
 ];
 
+const TABS = ["overview", "schedule", "history", "settings"];
+const HOME = "overview";
+const IDLE_MS = 5 * 60 * 1000;
+const STORE_KEY = "comfort_pilot.panel"; // last view and when it was last used
+const HISTORY_KEY = "comfortPilot"; // our part of history.state
+const ACTIVITY = ["pointerdown", "pointermove", "keydown", "input", "wheel", "touchstart", "touchmove", "scroll"];
+
+// Home Assistant builds a new panel element after navigating away or hiding the
+// tab: unsaved settings wait here so that doesn't lose them.
+let stash = null;
+
+const readStore = () => {
+  try {
+    return JSON.parse(localStorage.getItem(STORE_KEY)) || {};
+  } catch (err) {
+    return {};
+  }
+};
+
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const num = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
 
@@ -78,21 +97,36 @@ class ComfortPilotPanel extends LitElement {
 
   constructor() {
     super();
-    const tab = new URLSearchParams(location.search).get("tab");
-    this._tab = ["overview", "schedule", "history", "settings"].includes(tab) ? tab : "overview";
+    this._tab = HOME;
+    this._edit = null;
+    this._lastActive = 0;
     this._profile = null;
     this._range = "24h";
     this._show = { house: true, target: true, stat: true, setpoint: true, outdoor: false };
     this._logFilter = "all";
     this._width = 800;
-    this._mq = window.matchMedia("(max-width: 600px)");
+    this._mq = window.matchMedia("(max-width: 700px)");
     this._mobile = this._mq.matches;
     this._onMq = (e) => (this._mobile = e.matches);
+    this._onPopState = () => this._popState();
+    this._onLocation = () => this._locationChanged();
+    this._onActivity = () => this._activity();
+    this._onVisibility = () => {
+      if (document.visibilityState === "visible") this._checkIdle();
+      else this._remember();
+    };
   }
 
   connectedCallback() {
     super.connectedCallback();
     this._mq.addEventListener("change", this._onMq);
+    this._mobile = this._mq.matches;
+    this._restore();
+    window.addEventListener("popstate", this._onPopState);
+    window.addEventListener("location-changed", this._onLocation);
+    ACTIVITY.forEach((e) => window.addEventListener(e, this._onActivity, { capture: true, passive: true }));
+    document.addEventListener("visibilitychange", this._onVisibility);
+    this._idleTimer = setInterval(() => this._checkIdle(), 15000);
     this._subscribe();
     this._ro = new ResizeObserver((entries) => {
       const w = Math.round(entries[0].contentRect.width);
@@ -103,11 +137,19 @@ class ComfortPilotPanel extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._mq.removeEventListener("change", this._onMq);
+    window.removeEventListener("popstate", this._onPopState);
+    window.removeEventListener("location-changed", this._onLocation);
+    ACTIVITY.forEach((e) => window.removeEventListener(e, this._onActivity, { capture: true }));
+    document.removeEventListener("visibilitychange", this._onVisibility);
+    clearInterval(this._idleTimer);
+    this._remember();
+    stash = this._unsaved ? { draft: this._draft, dirty: this._dirty, edit: this._edit, profile: this._profile } : null;
     if (this._unsub) {
       this._unsub.then((u) => u()).catch(() => {});
       this._unsub = null;
     }
     this._ro?.disconnect();
+    this._observed = null;
   }
 
   updated() {
@@ -143,7 +185,7 @@ class ComfortPilotPanel extends LitElement {
   _onData(data) {
     const first = !this._data;
     this._data = data;
-    if (first && this._tab !== "overview") this._openTab(this._tab);
+    if (first) this._loadFor(this._tab);
     if (!this._dirty) this._draft = clone(data.settings);
     if (!this._profile) {
       const m = data.snapshot.mode;
@@ -217,6 +259,14 @@ class ComfortPilotPanel extends LitElement {
     `;
   }
 
+  _menu() {
+    if (this._tab === HOME)
+      return html`<ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>`;
+    return html`<button class="back" title="Back" aria-label="Back" @click=${this._back}>
+      <ha-icon icon="mdi:arrow-left"></ha-icon>
+    </button>`;
+  }
+
   _tabs(cls) {
     return html`<nav class=${cls}>
       ${[
@@ -229,6 +279,7 @@ class ComfortPilotPanel extends LitElement {
           class="tab ${this._tab === id ? "active" : ""}"
           @click=${() => this._openTab(id)}
           title=${label}
+          aria-current=${this._tab === id ? "page" : "false"}
         >
           <ha-icon .icon=${icon}></ha-icon><span>${label}</span>
         </button>`
@@ -236,18 +287,186 @@ class ComfortPilotPanel extends LitElement {
     </nav>`;
   }
 
-  _menu() {
-    return html`<ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>`;
+
+  // ------------------------------------------------------------ navigation
+  //
+  // The overview is home. Every other view is a browser history step above it,
+  // kept in history.state (the path stays the panel's), so back stays in here.
+
+  get _path() {
+    return `/${this.panel?.url_path || "comfort-pilot"}`;
+  }
+
+  get _historyView() {
+    return window.history.state?.[HISTORY_KEY];
+  }
+
+  _writeHistory(method, view) {
+    if (window.location.pathname !== this._path) return;
+    const { dialog: _dialog, opensDialog: _opens, ...rest } = window.history.state || {};
+    window.history[method]({ ...rest, [HISTORY_KEY]: view }, "", this._path);
   }
 
   _openTab(id) {
-    this._tab = id;
-    this._error = null;
-    if (id === "history") {
+    if (id === this._tab && !(id === "schedule" && this._edit)) return;
+    if (id === HOME) {
+      this._goHome();
+      return;
+    }
+    const depth = (this._historyView?.depth || 0) + 1;
+    this._writeHistory("pushState", { tab: id, depth });
+    this._applyView({ tab: id });
+  }
+
+  _goHome() {
+    const depth = this._historyView?.depth || 0;
+    this._applyView({ tab: HOME });
+    if (depth > 0) window.history.go(-depth);
+    else this._writeHistory("replaceState", { tab: HOME, depth: 0 });
+  }
+
+  _back() {
+    if ((this._historyView?.depth || 0) > 0) window.history.back();
+    else if (this._edit && this._tab === "schedule") this._applyView({ tab: "schedule" });
+    else this._goHome();
+  }
+
+  _applyView(view) {
+    const changed = view.tab !== this._tab;
+    this._tab = view.tab;
+    this._edit = view.edit || null;
+    if (view.edit) this._profile = view.edit.profile;
+    if (changed) {
+      this._error = null;
+      this._hover = null;
+      window.scrollTo(0, 0);
+      this._loadFor(view.tab);
+    }
+    this._remember();
+  }
+
+  _loadFor(tab) {
+    if (!this._data || !this.hass) return;
+    if (tab === "history") {
       this._loadHistory();
       this._loadLog();
     }
-    if (id === "schedule") this._loadLog();
+    if (tab === "schedule") this._loadLog();
+  }
+
+  // The hour editor under the schedule is its own step: back closes it.
+  _openCell(edit) {
+    const depth = this._historyView?.depth || 0;
+    const open = this._edit && this._historyView?.edit;
+    this._edit = edit;
+    this._writeHistory(open ? "replaceState" : "pushState", {
+      tab: "schedule",
+      edit,
+      depth: open ? depth : depth + 1,
+    });
+  }
+
+  _stepCell(by) {
+    this._openCell({ ...this._edit, value: this._edit.value + by });
+  }
+
+  _closeCell() {
+    if (!this._edit) return;
+    this._edit = null;
+    if (this._historyView?.edit) window.history.back();
+  }
+
+  _restore() {
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    const saved = readStore();
+    const current = this._historyView;
+    const fresh = Date.now() - (saved.time || 0) < IDLE_MS;
+    const kept = stash;
+    stash = null;
+    if (kept) {
+      this._draft = kept.draft;
+      this._dirty = kept.dirty;
+      this._profile = kept.profile;
+    }
+    this._lastActive = Date.now();
+    if (TABS.includes(tab)) {
+      this._openLink(tab);
+      return;
+    }
+    // Idle time never takes unsaved input off the screen.
+    const keep = fresh || !!kept;
+    if (current) {
+      if (keep) this._applyView(current);
+      else this._goHome();
+      return;
+    }
+    const last = keep && TABS.includes(saved.tab) ? saved.tab : HOME;
+    this._writeHistory("replaceState", { tab: HOME, depth: 0 });
+    if (kept?.edit && last === "schedule") {
+      this._applyView({ tab: last });
+      this._writeHistory("pushState", { tab: last, depth: 1 });
+      this._openCell(kept.edit);
+    } else if (last !== HOME) {
+      this._openTab(last);
+    } else {
+      this._applyView({ tab: HOME });
+    }
+  }
+
+  // A link such as /comfort-pilot?tab=settings: that tab, with home beneath it.
+  _openLink(tab) {
+    this._writeHistory("replaceState", { tab: HOME, depth: 0 });
+    if (tab !== HOME) this._writeHistory("pushState", { tab, depth: 1 });
+    this._applyView({ tab });
+  }
+
+  _popState() {
+    if (window.location.pathname !== this._path) return;
+    const view = this._historyView;
+    if (!view) return;
+    this._lastActive = Date.now();
+    this._applyView(view);
+  }
+
+  // Home Assistant navigated to the panel while it was already open (the
+  // sidebar entry, or the settings link in the more-info dialog).
+  _locationChanged() {
+    if (window.location.pathname !== this._path || this._historyView) return;
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    this._openLink(TABS.includes(tab) ? tab : HOME);
+  }
+
+  // ------------------------------------------------------------------ idle
+
+  // Input that would be lost, or changed and not yet saved.
+  get _unsaved() {
+    if (this._dirty) return true;
+    const e = this._edit;
+    const saved = e && this._data?.profiles?.[this._profile]?.[e.day]?.[e.hour];
+    return !!e && saved !== undefined && e.value !== Math.round(saved * 2) / 2;
+  }
+
+  _activity() {
+    const now = Date.now();
+    if (now - this._lastActive < 1000) return;
+    this._lastActive = now;
+    this._remember();
+  }
+
+  _checkIdle() {
+    if (!this._lastActive || Date.now() - this._lastActive < IDLE_MS) return;
+    if (window.location.pathname !== this._path || window.history.state?.dialog) return;
+    if (this._unsaved || (this._tab === HOME && !this._edit)) return;
+    this._lastActive = Date.now();
+    this._goHome();
+  }
+
+  _remember() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({ tab: this._tab, time: this._lastActive }));
+    } catch (err) {
+      /* private mode: nothing to remember */
+    }
   }
 
   // -------------------------------------------------------------- overview
@@ -479,8 +698,8 @@ class ComfortPilotPanel extends LitElement {
           <div class="seg">
             ${["heat", "cool"].map(
               (id) => html`<button class="${p === id ? "on" : ""} ${id}" @click=${() => {
+                this._closeCell();
                 this._profile = id;
-                this._edit = null;
               }}>
                 <ha-icon .icon=${id === "heat" ? "mdi:fire" : "mdi:snowflake"}></ha-icon>${id === "heat" ? "Heating" : "Cooling"}
               </button>`
@@ -505,7 +724,7 @@ class ComfortPilotPanel extends LitElement {
                     class="cell ${current ? "now" : ""} ${editing ? "editing" : ""}"
                     style="background:${this._cellColor(p, v, lo, hi)}"
                     title="${day} ${this._hourLabel(h)}: ${this._t(v)}"
-                    @click=${() => (this._edit = { day, hour: h, value: Math.round(v * 2) / 2 })}
+                    @click=${() => this._openCell({ profile: p, day, hour: h, value: Math.round(v * 2) / 2 })}
                   >
                     ${Math.round(v)}
                   </button>`;
@@ -519,16 +738,16 @@ class ComfortPilotPanel extends LitElement {
                 ${this._hourLabel(this._edit.hour)}:</span
               >
               <div class="stepper">
-                <button @click=${() => (this._edit = { ...this._edit, value: this._edit.value - this._step })}>
+                <button title="Lower" @click=${() => this._stepCell(-this._step)}>
                   <ha-icon icon="mdi:minus"></ha-icon>
                 </button>
                 <span class="tval">${this._t(this._edit.value)}</span>
-                <button @click=${() => (this._edit = { ...this._edit, value: this._edit.value + this._step })}>
+                <button title="Raise" @click=${() => this._stepCell(this._step)}>
                   <ha-icon icon="mdi:plus"></ha-icon>
                 </button>
               </div>
               <button class="primary" @click=${this._saveCell}>Set</button>
-              <button class="link" @click=${() => (this._edit = null)}>Cancel</button>
+              <button class="link" @click=${this._closeCell}>Cancel</button>
             </div>`
           : nothing}
         <div class="legend-row">
@@ -555,7 +774,7 @@ class ComfortPilotPanel extends LitElement {
       class="cell ${current ? "now" : ""} ${editing ? "editing" : ""}"
       style="background:${this._cellColor(p, v, lo, hi)}"
       title="${day} ${this._hourLabel(h)}: ${this._t(v)}"
-      @click=${() => (this._edit = { day, hour: h, value: Math.round(v * 2) / 2 })}
+      @click=${() => this._openCell({ profile: p, day, hour: h, value: Math.round(v * 2) / 2 })}
     >
       ${this._t(v)}
     </button>`;
@@ -599,7 +818,7 @@ class ComfortPilotPanel extends LitElement {
       hour: e.hour,
       value: e.value,
     });
-    this._edit = null;
+    this._closeCell();
   }
 
   async _resetProfile(p) {
@@ -609,7 +828,7 @@ class ComfortPilotPanel extends LitElement {
   }
 
   _profileChart(profile, p) {
-    const w = Math.max(300, this._width - 32);
+    const w = Math.max(260, this._width);
     const h = 140;
     const pad = { l: 34, r: 8, t: 10, b: 20 };
     const all = [...profile.weekday, ...profile.weekend];
@@ -813,9 +1032,9 @@ class ComfortPilotPanel extends LitElement {
   _chart() {
     const hist = this._history;
     if (!hist) return html`<div class="chart-box"><div class="empty">${this._loadingHistory ? "Loading…" : ""}</div></div>`;
-    const w = Math.max(300, this._width - 32);
+    const w = Math.max(260, this._width);
     const h = this._mobile ? 220 : 320;
-    const pad = { l: this._mobile ? 32 : 40, r: 8, t: 12, b: 34 };
+    const pad = { l: this._mobile ? 32 : 40, r: 18, t: 12, b: 34 };
     const visible = hist.defs.filter((d) => this._show[d.key] && hist.series[d.key]?.length);
     const vals = visible.flatMap((d) => hist.series[d.key].map((p) => p[1]).filter((v) => v !== null));
     if (!vals.length)
@@ -1366,7 +1585,7 @@ class ComfortPilotPanel extends LitElement {
       }
       .bottom-nav {
         position: fixed;
-        left: var(--mdc-drawer-width, 0px);
+        left: 0;
         right: 0;
         bottom: 0;
         z-index: 3;
@@ -1379,11 +1598,26 @@ class ComfortPilotPanel extends LitElement {
       .bottom-nav .tab {
         flex-direction: column;
         gap: 2px;
-        padding: 8px 0 6px;
+        min-height: 56px;
+        justify-content: center;
+        padding: 6px 0;
         border-radius: 0;
         color: var(--secondary-text-color);
         opacity: 1;
         font-size: 12px;
+      }
+      .back {
+        flex: none;
+        width: 48px;
+        height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: none;
+        border: none;
+        border-radius: 50%;
+        color: inherit;
+        cursor: pointer;
       }
       .bottom-nav .tab.active {
         color: var(--primary-color);
@@ -1469,6 +1703,7 @@ class ComfortPilotPanel extends LitElement {
         color: var(--primary-color);
         cursor: pointer;
         padding: 6px 8px;
+        min-height: 36px;
         display: inline-flex;
         align-items: center;
         gap: 4px;
@@ -1577,6 +1812,7 @@ class ComfortPilotPanel extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: 6px;
+        min-height: 36px;
         padding: 6px 14px;
         border-radius: 18px;
         border: 1px solid var(--divider-color);
@@ -1744,9 +1980,9 @@ class ComfortPilotPanel extends LitElement {
       }
       .heatmap {
         display: grid;
-        grid-template-columns: 64px repeat(24, minmax(26px, 1fr));
+        grid-template-columns: 64px repeat(24, minmax(22px, 1fr));
         gap: 2px;
-        min-width: 720px;
+        min-width: 640px;
       }
       .hh {
         font-size: 11px;
@@ -1845,6 +2081,7 @@ class ComfortPilotPanel extends LitElement {
         border: none;
         color: var(--primary-text-color);
         padding: 2px 0;
+        min-height: 32px;
         cursor: pointer;
       }
       .leg.static {
@@ -1995,6 +2232,7 @@ class ComfortPilotPanel extends LitElement {
         border: none;
         accent-color: var(--primary-color);
         background: none;
+        height: 32px;
       }
       input[type="checkbox"] {
         accent-color: var(--primary-color);
@@ -2009,6 +2247,9 @@ class ComfortPilotPanel extends LitElement {
         border: none;
         color: var(--secondary-text-color);
         cursor: pointer;
+        width: 40px;
+        height: 40px;
+        flex: none;
         padding: 6px;
         border-radius: 50%;
       }
@@ -2027,8 +2268,8 @@ class ComfortPilotPanel extends LitElement {
       .echip {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        padding: 4px 4px 4px 10px;
+        gap: 2px;
+        padding: 2px 2px 2px 10px;
         border-radius: 16px;
         background: color-mix(in srgb, var(--primary-color) 12%, transparent);
         font-size: 13px;
@@ -2039,11 +2280,12 @@ class ComfortPilotPanel extends LitElement {
         cursor: pointer;
         color: var(--secondary-text-color);
         display: flex;
-        padding: 2px;
+        padding: 6px;
         --mdc-icon-size: 16px;
       }
       select.add {
         font-size: 13px;
+        min-height: 36px;
         padding: 5px 8px;
         max-width: 260px;
       }
@@ -2057,7 +2299,9 @@ class ComfortPilotPanel extends LitElement {
         border: 1px solid var(--divider-color);
         background: none;
         color: var(--primary-text-color);
-        border-radius: 14px;
+        border-radius: 18px;
+        min-height: 36px;
+        min-width: 44px;
         padding: 4px 10px;
         cursor: pointer;
         font-size: 13px;
@@ -2115,7 +2359,7 @@ class ComfortPilotPanel extends LitElement {
         flex-wrap: wrap;
       }
 
-      @media (max-width: 600px) {
+      @media (max-width: 700px) {
         .toolbar {
           padding: 0 4px;
         }
@@ -2123,7 +2367,7 @@ class ComfortPilotPanel extends LitElement {
           font-size: 18px;
         }
         .content {
-          padding: 8px 8px calc(72px + env(safe-area-inset-bottom, 0px));
+          padding: 8px 8px calc(80px + env(safe-area-inset-bottom, 0px));
           gap: 8px;
         }
         ha-card {
@@ -2226,7 +2470,7 @@ class ComfortPilotPanel extends LitElement {
         }
         .editor {
           position: sticky;
-          bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+          bottom: calc(68px + env(safe-area-inset-bottom, 0px));
           background: var(--card-background-color);
           box-shadow: var(--ha-card-box-shadow, 0 2px 8px rgba(0, 0, 0, 0.2));
           border: 1px solid var(--divider-color);
@@ -2254,6 +2498,7 @@ class ComfortPilotPanel extends LitElement {
         }
         .field.wide {
           display: flex;
+          align-items: stretch;
         }
         .field.wide select {
           width: 100%;
@@ -2287,7 +2532,7 @@ class ComfortPilotPanel extends LitElement {
           padding: 8px 12px;
         }
         .legend {
-          gap: 2px 10px;
+          gap: 0 12px;
           font-size: 12px;
         }
       }

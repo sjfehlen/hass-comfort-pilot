@@ -41,6 +41,9 @@ Copy `custom_components/comfort_pilot` into your Home Assistant
 
 ## The panel
 
+Back stays inside the panel (an arrow shows in the header away from
+Overview), and after 5 minutes without use it returns to Overview.
+
 **Overview**: house temperature, targets with +/−, mode, status, how much
 each room counts right now, Too cold / Just right / Too hot, recent activity.
 
