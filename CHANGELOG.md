@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.11
+
+- Change the thermostat without setting up again: **Settings → Devices &
+  services → Comfort Pilot → ⋮ → Reconfigure**. Rooms, schedule, settings and
+  learned temperatures are kept. Use it after renaming or replacing the
+  thermostat.
+
 ## 0.1.10
 
 - Back (browser or app gesture) stays inside the panel: tabs and the

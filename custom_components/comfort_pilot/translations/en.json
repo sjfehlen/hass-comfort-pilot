@@ -8,11 +8,19 @@
           "thermostat": "Thermostat",
           "sensors": "Room temperature sensors"
         }
+      },
+      "reconfigure": {
+        "title": "Change thermostat",
+        "description": "Pick the thermostat to steer. Your rooms, schedule and learned temperatures are kept.",
+        "data": {
+          "thermostat": "Thermostat"
+        }
       }
     },
     "abort": {
       "already_configured": "This thermostat already has a Comfort Pilot.",
-      "single_instance_allowed": "Comfort Pilot is already set up."
+      "single_instance_allowed": "Comfort Pilot is already set up.",
+      "reconfigure_successful": "Thermostat changed."
     }
   },
   "entity": {

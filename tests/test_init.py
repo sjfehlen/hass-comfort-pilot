@@ -435,3 +435,31 @@ async def test_climate_uses_comfort_pilot_more_info(hass, freezer, calls) -> Non
     await setup(hass, freezer, calls)
     state = hass.states.get("climate.comfort_pilot")
     assert state.attributes["custom_ui_more_info"] == "comfort-pilot-more-info"
+
+
+async def test_reconfigure_keeps_learning(hass, freezer, calls) -> None:
+    entry = await setup(hass, freezer, calls)
+    p = pilot(hass)
+    await p.async_update_settings({**p.settings, "hold_minutes": 90})
+    p.profiles["heat"]["weekday"][10] = 71.5
+    assert p.state["last_written"] is not None
+    hass.states.async_set("climate.new_stat", "heat", hass.states.get(STAT).attributes)
+    hass.states.async_remove(STAT)
+
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"thermostat": "climate.new_stat"}
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data == {"thermostat": "climate.new_stat", "sensors": SENSORS}
+    assert entry.unique_id == "climate.new_stat"
+    p = pilot(hass)
+    assert p.thermostat == "climate.new_stat"
+    assert p.settings["hold_minutes"] == 90
+    assert p.profiles["heat"]["weekday"][10] == 71.5
+    assert calls["set_temperature"][-1].data["entity_id"] == "climate.new_stat"
+

@@ -160,6 +160,16 @@ class ComfortPilot:
             "checks_sent": [],
             **(data.get("state") or {}),
         }
+        # What was last written belongs to the old thermostat after a swap; keeping
+        # it would read the new one's first hand change against the wrong setpoint.
+        if self.state.get("thermostat", self.thermostat) != self.thermostat:
+            self.state.update(
+                last_written=None,
+                last_write_at=None,
+                last_written_mode=None,
+                last_write_changed_mode=None,
+            )
+        self.state["thermostat"] = self.thermostat
         if self.state["pilot_mode"] not in PILOT_MODES:
             self.state["pilot_mode"] = MODE_AUTO
         self.events.extend(data.get("events") or [])

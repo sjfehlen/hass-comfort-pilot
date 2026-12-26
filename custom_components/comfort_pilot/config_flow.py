@@ -52,6 +52,43 @@ class ComfortPilotConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         return self.async_show_form(step_id="user", data_schema=schema)
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Point Comfort Pilot at another thermostat, keeping what it learned."""
+        entry = self._get_reconfigure_entry()
+        if user_input is not None:
+            thermostat = user_input[CONF_THERMOSTAT]
+            return self.async_update_reload_and_abort(
+                entry,
+                unique_id=thermostat,
+                data_updates={CONF_THERMOSTAT: thermostat},
+            )
+
+        reg = er.async_get(self.hass)
+        own = [
+            e.entity_id
+            for e in er.async_entries_for_config_entry(reg, entry.entry_id)
+            if e.domain == CLIMATE_DOMAIN
+        ]
+        current = entry.data[CONF_THERMOSTAT]
+        # Don't prefill an entity that no longer exists (renamed or replaced).
+        key = (
+            vol.Required(CONF_THERMOSTAT, default=current)
+            if self.hass.states.get(current) is not None
+            else vol.Required(CONF_THERMOSTAT)
+        )
+        schema = vol.Schema(
+            {
+                key: selector.EntitySelector(
+                    selector.EntitySelectorConfig(
+                        domain=CLIMATE_DOMAIN, exclude_entities=own
+                    )
+                )
+            }
+        )
+        return self.async_show_form(step_id="reconfigure", data_schema=schema)
+
     def _suggested_sensors(self) -> list[str]:
         """Temperature sensors that look like room air sensors."""
         reg = er.async_get(self.hass)

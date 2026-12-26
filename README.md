@@ -34,6 +34,12 @@ The button above does steps 1–4 for you. By hand:
 Updates show up in the Marketplace like any other repository; restart after
 updating.
 
+### Changing the thermostat
+
+Renamed or replaced the thermostat? Go to **Settings → Devices & services →
+Comfort Pilot → ⋮ → Reconfigure** and pick it. Rooms, schedule and learned
+temperatures are kept.
+
 ### By hand
 
 Copy `custom_components/comfort_pilot` into your Home Assistant
